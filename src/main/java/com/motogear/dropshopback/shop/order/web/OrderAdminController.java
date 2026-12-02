@@ -56,14 +56,14 @@ public class OrderAdminController {
     public ResponseEntity<OrderResponse> updateOrderStatus(
             @PathVariable Long id,
             @Valid @RequestBody UpdateOrderStatusRequest request) {
-        Order updated = orderService.updateOrderStatus(id, request);
+        Order updated = orderService.updateOrderStatusBySystem(id, request);
         return ResponseEntity.ok(toResponse(updated));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Eliminar una orden (solo si está Penditente o Cancelada)")
     public ResponseEntity<Void> deleteOrder(@PathVariable Long id) {
-        orderService.deleteOrder(id);
+        orderService.deleteOrderByAdmin(id);
         return ResponseEntity.ok().build();
     }
 
