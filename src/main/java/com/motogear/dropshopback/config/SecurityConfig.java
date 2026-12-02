@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -53,6 +54,14 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
+                        // ADMIN: exige JWT válido de un usuario con rol ADMIN.
+                        // Va lo primero para que ninguna regla pública de abajo lo tape.
+                        // La cabecera Origin la puede falsificar cualquiera, así que no sirve como seguridad.
+                        .requestMatchers("/api/*/admin", "/api/*/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/config/**").hasRole("ADMIN")
+                        // El cliente no debe poder cambiar el estado de su pedido (p. ej. a PAID sin pagar)
+                        .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasRole("ADMIN")
+
                         // Endpoints públicos
                         .requestMatchers(
                                 "/api/auth/register",
@@ -61,47 +70,27 @@ public class SecurityConfig {
                                 "/api/auth/firebase-login",
                                 "/api/payments/stripe/webhook"
                         ).permitAll()
+                        // Documentación: solo responde si SWAGGER_ENABLED=true (desactivada por defecto)
                         .requestMatchers(
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui.html",
-                                "/api-docs/**",
-                                "/h2-console/**"
+                                "/api-docs/**"
                         ).permitAll()
 
-                        // Endpoints de productos, categorías, admin orders, etc.
+                        // Lectura pública de la tienda (las rutas /admin/ ya se han resuelto arriba)
                         .requestMatchers(
                                 "/api/products/**",
                                 "/api/categories/**",
-                                "/api/track/admin/**",
                                 "/api/review/list/**",
                                 "/api/users/name/**",
-                                "/api/orders/admin/**",
                                 "/api/products-images/get-image/**",
-                                "/api/products-images/admin/**",
                                 "/api/best/**",
                                 "/api/home-banners/**",
                                 "/api/blog/**",
                                 "/api/leads/**",
                                 "/api/leads"
-                        ).access((authentication, context) -> {
-                            HttpServletRequest request = context.getRequest();
-                            String path = request.getRequestURI();
-
-                            // Si es un endpoint de admin, lo restringimos por ORIGIN del front admin
-                            if (path.contains("/admin/")) {
-                                String origin = request.getHeader("Origin");
-                                boolean allowed = sameOrigin(frontAdminUrl, origin)
-                                        || sameOrigin("http://localhost:8080", origin);
-                                if (!allowed) {
-                                    log.warn("Acceso admin rechazado para origen {} en {}", origin, path);
-                                }
-                                return new org.springframework.security.authorization.AuthorizationDecision(allowed);
-                            }
-
-                            // Resto de estos endpoints: permitidos (ya filtrará más abajo /api/** por origin si aplica)
-                            return new org.springframework.security.authorization.AuthorizationDecision(true);
-                        })
+                        ).permitAll()
 
                         // Endpoints de usuario requieren autenticación (JWT)
                         .requestMatchers("/api/users/**").authenticated()

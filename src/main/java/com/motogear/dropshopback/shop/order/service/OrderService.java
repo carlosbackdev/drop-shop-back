@@ -157,6 +157,18 @@ public class OrderService {
                     "Solo se pueden eliminar órdenes canceladas");
         }
     }
+    /** Borrado desde el panel de admin: cualquier pedido, pero solo si está cancelado o pendiente. */
+    @Transactional
+    public void deleteOrderByAdmin(Long orderId) {
+        Order order = getOrderForSystem(orderId);
+        if (order.getStatus() != OrderStatus.CANCELLED && order.getStatus() != OrderStatus.PENDING) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Solo se pueden eliminar órdenes canceladas o pendientes");
+        }
+        orderRepository.delete(order);
+    }
+
     @Transactional
     public void deleteOrderBySystem(Long orderId) {
         Order order = getOrderForSystem(orderId);

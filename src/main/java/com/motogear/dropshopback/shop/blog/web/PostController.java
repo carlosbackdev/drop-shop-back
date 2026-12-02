@@ -61,7 +61,7 @@ public class PostController {
     @Operation(
             summary = "Actualizar un post",
             description = "Permite a los administradores actualizar un post del BLOG")
-    public ResponseEntity<Post> updatePost(Post post) {
+    public ResponseEntity<Post> updatePost(@RequestBody Post post) {
             return ResponseEntity.ok(postService.updatePost(post));
         }
 
