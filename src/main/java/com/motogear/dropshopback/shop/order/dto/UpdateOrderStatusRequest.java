@@ -3,6 +3,7 @@ package com.motogear.dropshopback.shop.order.dto;
 import com.motogear.dropshopback.shop.order.domain.OrderStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
@@ -14,6 +15,10 @@ public class UpdateOrderStatusRequest {
     private OrderStatus status;
 
     @Schema(description = "Notas adicionales", example = "Pago confirmado")
+    @Size(max = 500)
     private String notes;
+
+    @Size(max = 2048)
+    private String trackingUrl;
 }
 

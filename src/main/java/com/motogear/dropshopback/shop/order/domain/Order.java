@@ -51,6 +51,18 @@ public class Order {
     @Column(length = 500)
     private String notes;
 
+    @Embedded
+    private OrderShippingAddress shippingAddress;
+
+    @Column(name = "tracking_url", length = 2048)
+    private String trackingUrl;
+
+    @Column(name = "shipped_at")
+    private LocalDateTime shippedAt;
+
+    @Column(name = "shipment_email_sent_at")
+    private LocalDateTime shipmentEmailSentAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

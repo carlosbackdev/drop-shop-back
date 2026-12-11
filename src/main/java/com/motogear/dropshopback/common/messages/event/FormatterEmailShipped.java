@@ -2,13 +2,13 @@ package com.motogear.dropshopback.common.messages.event;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.motogear.dropshopback.shop.checkout.domain.Checkout;
+import com.motogear.dropshopback.shop.order.domain.OrderShippingAddress;
 import com.motogear.dropshopback.shop.order.domain.Order;
 import com.motogear.dropshopback.shop.order.domain.Tracking;
-import com.motogear.dropshopback.users.domain.User;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
@@ -27,9 +27,6 @@ public class FormatterEmailShipped {
     @Value("${app.support.email}")
     private String supportEmail;
 
-    @Value("${app.support.phone}")
-    private String supportPhone;
-
     @Value("${domain.name}")
     private String trackBaseUrl;
 
@@ -38,24 +35,22 @@ public class FormatterEmailShipped {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public String buildShippedEmailBody(User user, Order order, Checkout checkout, Tracking tracking) {
+    public String buildShippedEmailBody(String name, String email, Order order,
+                                        OrderShippingAddress address, Tracking tracking) {
         DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
         String orderId = String.valueOf(order.getId());
         String orderDate = order.getCreatedAt() != null ? order.getCreatedAt().format(dateFormatter) : "";
-        String shippedDate = order.getUpdatedAt() != null ? order.getUpdatedAt().format(dateFormatter) : "";
-        String customerName = safe(user.getFullName());
-        String customerEmail = safe(user.getEmail());
+        LocalDateTime shipmentDate = order.getShippedAt() != null ? order.getShippedAt() : order.getUpdatedAt();
+        String shippedDate = shipmentDate != null ? shipmentDate.format(dateFormatter) : "";
+        String customerName = escapeHtml(name);
+        String customerEmail = escapeHtml(email);
 
         String trackingNumber = tracking != null ? safe(tracking.getTrackingNumber()) : "";
-        String trackingStatus = tracking != null ? safe(tracking.getStatus()) : "";
-        String trackingStatusDesc = tracking != null ? safe(tracking.getStatusDescription()) : "";
-        String trackingOrigin = tracking != null ? safe(tracking.getOrigin()) : "";
-        String trackingDestination = tracking != null ? safe(tracking.getDestination()) : "";
-        String trackingDays = tracking != null && tracking.getDaysOnRoute() != null ? String.valueOf(tracking.getDaysOnRoute()) : "";
-        String trackingCouriers = buildCouriersInline(tracking);
-        String trackingLink = buildTrackingLink(trackingNumber);
+        String trackingLink = order.getTrackingUrl() == null
+                ? buildTrackingLink(trackingNumber)
+                : order.getTrackingUrl();
 
-        String shippingAddress = buildShippingAddress(checkout);
+        String shippingAddress = buildShippingAddress(address);
 
         String template = getShippedTemplate();
 
@@ -66,20 +61,35 @@ public class FormatterEmailShipped {
                 .replace("{{customerEmail}}", customerEmail)
                 .replace("{{shippingAddress}}", shippingAddress)
                 .replace("{{supportEmail}}", supportEmail)
-                .replace("{{supportPhone}}", supportPhone)
                 .replace("{{storeName}}", storeName)
                 .replace("{{storeUrl}}", storeUrl)
-                .replace("{{trackingNumber}}", trackingNumber)
-                .replace("{{trackingStatus}}", trackingStatus)
-                .replace("{{trackingStatusDesc}}", trackingStatusDesc)
-                .replace("{{trackingOrigin}}", trackingOrigin)
-                .replace("{{trackingDestination}}", trackingDestination)
-                .replace("{{trackingDays}}", trackingDays)
-                .replace("{{trackingCouriers}}", trackingCouriers)
-                .replace("{{trackingLink}}", trackingLink)
+                .replace("{{trackingDetails}}", buildTrackingDetails(tracking))
+                .replace("{{trackingLink}}", escapeHtml(trackingLink))
                 .replace("{{storeLogoUrl}}", storeLogoUrl);
 
         return template;
+    }
+
+    private String buildTrackingDetails(Tracking tracking) {
+        if (tracking == null) {
+            return "";
+        }
+
+        return """
+                <h3>Detalles del seguimiento</h3>
+                <table class="tracking-data-table">
+                  <tr><th>Nº de seguimiento</th><td>%s</td></tr>
+                  <tr><th>Estado</th><td>%s</td></tr>
+                  <tr><th>Descripción</th><td>%s</td></tr>
+                  <tr><th>Origen</th><td>%s</td></tr>
+                  <tr><th>Destino</th><td>%s</td></tr>
+                  <tr><th>Días en ruta</th><td>%s</td></tr>
+                  <tr><th>Transportistas</th><td>%s</td></tr>
+                </table>
+                """.formatted(escapeHtml(tracking.getTrackingNumber()), escapeHtml(tracking.getStatus()),
+                escapeHtml(tracking.getStatusDescription()), escapeHtml(tracking.getOrigin()),
+                escapeHtml(tracking.getDestination()), tracking.getDaysOnRoute() == null ? "" : tracking.getDaysOnRoute(),
+                escapeHtml(buildCouriersInline(tracking)));
     }
 
     private String buildCouriersInline(Tracking tracking) {
@@ -101,22 +111,22 @@ public class FormatterEmailShipped {
     /**
      * Construye la dirección de envío formateada
      */
-    private String buildShippingAddress(Checkout checkout) {
+    private String buildShippingAddress(OrderShippingAddress address) {
         StringBuilder sb = new StringBuilder();
-        if (checkout.getAddress() != null) {
-            sb.append(escapeHtml(safe(checkout.getAddress()))).append("<br>");
+        if (address.address() != null) {
+            sb.append(escapeHtml(safe(address.address()))).append("<br>");
         }
-        if (checkout.getPostalCode() != null || checkout.getCity() != null) {
-            sb.append(escapeHtml(safe(checkout.getPostalCode())))
+        if (address.postalCode() != null || address.city() != null) {
+            sb.append(escapeHtml(safe(address.postalCode())))
                     .append(" ")
-                    .append(escapeHtml(safe(checkout.getCity())))
+                    .append(escapeHtml(safe(address.city())))
                     .append("<br>");
         }
-        if (checkout.getCountry() != null) {
-            sb.append(escapeHtml(safe(checkout.getCountry())));
+        if (address.country() != null) {
+            sb.append(escapeHtml(safe(address.country())));
         }
-        if (checkout.getPhoneNumber() != null) {
-            sb.append("<br>Tel: ").append(escapeHtml(safe(checkout.getPhoneNumber())));
+        if (address.phoneNumber() != null) {
+            sb.append("<br>Tel: ").append(escapeHtml(safe(address.phoneNumber())));
         }
         return sb.toString();
     }
@@ -169,17 +179,8 @@ public class FormatterEmailShipped {
                     </div>
                     <h2>Seguimiento del envío</h2>
                     <div class="tracking-section">
-                      <h3>📦 Detalles del Tracking</h3>
-                      <table class="tracking-data-table">
-                        <tr><th>Nº Seguimiento</th><td>{{trackingNumber}}</td></tr>
-                        <tr><th>Estado</th><td>{{trackingStatus}}</td></tr>
-                        <tr><th>Descripción</th><td>{{trackingStatusDesc}}</td></tr>
-                        <tr><th>Origen</th><td>{{trackingOrigin}}</td></tr>
-                        <tr><th>Destino</th><td>{{trackingDestination}}</td></tr>
-                        <tr><th>Días en ruta</th><td>{{trackingDays}}</td></tr>
-                        <tr><th>Couriers</th><td>{{trackingCouriers}}</td></tr>
-                      </table>
-                      <p style="margin-top:12px;">Consulta más actualizaciones: <a href="{{trackingLink}}">{{trackingLink}}</a></p>
+                      {{trackingDetails}}
+                      <p style="margin-top:12px;"><a href="{{trackingLink}}">Seguir mi pedido</a></p>
                     </div>
                     <h2>Información de entrega</h2>
                     <div class="shipping-info">

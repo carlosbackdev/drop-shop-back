@@ -8,5 +8,6 @@ public enum LeadSource {
     /** CTA "Reservar mi plaza en el lanzamiento" (home / cierre de página). */
     EARLY_ACCESS,
     /** CTA "Consultar mi Kawasaki" (sección de compatibilidad). */
-    COMPATIBILITY
+    COMPATIBILITY,
+    CONTACT
 }

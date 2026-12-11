@@ -5,17 +5,12 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
-/**
- * Interés registrado por un visitante que todavía no puede comprar
- * (producto en estado COMING_SOON / DRAFT) pero quiere que le avisen
- * o quiere consultar la compatibilidad de su moto.
- *
- * Sustituye al antiguo flujo "mailto:" del formulario de contacto, que
- * no dejaba ningún rastro estructurado en el backend.
- */
+/** Consulta o solicitud de interés enviada desde la tienda. */
 @Entity
 @Table(name = "leads", schema = "shop")
 @Data
@@ -44,7 +39,8 @@ public class Lead {
     private String message;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "source", nullable = false)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "source", nullable = false, length = 32)
     private LeadSource source;
 
     /** Slug del producto sobre el que se registra el interés (ej. "ordenador-bordo-kawasaki"). */

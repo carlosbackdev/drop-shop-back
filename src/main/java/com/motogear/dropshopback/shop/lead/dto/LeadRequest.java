@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
-@Schema(description = "Solicitud para registrar el interés de un visitante en un producto todavía no disponible")
+@Schema(description = "Solicitud para registrar una consulta o interés en un producto")
 public class LeadRequest {
 
     @NotBlank(message = "El nombre es obligatorio")
