@@ -81,7 +81,7 @@ class OrderShipmentTest {
         Order order = Order.builder().id(15L).status(OrderStatus.SHIPPED).shippingAddress(address).trackingUrl(TRACKING).build();
         when(orders.findByIdForUpdate(15L)).thenReturn(Optional.of(order));
         doThrow(new IllegalStateException("SMTP no disponible")).doNothing()
-                .when(mail).sendEmail(eq(EMAIL), any(), any());
+                .when(mail).sendEmail(eq(EMAIL), any(), any(), any());
 
         emailService.sendPending(15L);
         assertThat(order.getShipmentEmailSentAt()).isNull();
@@ -89,7 +89,9 @@ class OrderShipmentTest {
         assertThat(order.getShipmentEmailSentAt()).isNotNull();
         emailService.sendPending(15L);
 
-        verify(mail, times(2)).sendEmail(eq(EMAIL), eq("Tu pedido #15 ha sido enviado"), contains("Calle Mayor 10"));
-        verify(mail, times(2)).sendEmail(eq(EMAIL), any(), contains("https://carrier.example/15?a=1&amp;b=2"));
+        verify(mail, times(2)).sendEmail(eq(EMAIL), eq("Tu pedido #15 ha sido enviado"),
+                contains("Calle Mayor 10"), contains("Calle Mayor 10"));
+        verify(mail, times(2)).sendEmail(eq(EMAIL), any(),
+                contains(TRACKING), contains("https://carrier.example/15?a=1&amp;b=2"));
     }
 }
