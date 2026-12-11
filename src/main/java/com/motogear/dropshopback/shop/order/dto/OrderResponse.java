@@ -1,5 +1,6 @@
 package com.motogear.dropshopback.shop.order.dto;
 
+import com.motogear.dropshopback.shop.order.domain.Order;
 import com.motogear.dropshopback.shop.order.domain.OrderStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
@@ -22,4 +23,18 @@ public class OrderResponse {
     String notes;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;
+
+    public static OrderResponse from(Order order) {
+        return OrderResponse.builder()
+                .id(order.getId())
+                .userId(order.getUserId())
+                .checkoutId(order.getCheckoutId())
+                .cartShadedIds(List.copyOf(order.getCartShadedIds()))
+                .status(order.getStatus())
+                .total(order.getTotal())
+                .notes(order.getNotes())
+                .createdAt(order.getCreatedAt())
+                .updatedAt(order.getUpdatedAt())
+                .build();
+    }
 }

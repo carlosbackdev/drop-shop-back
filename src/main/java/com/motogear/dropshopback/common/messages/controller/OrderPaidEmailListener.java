@@ -10,6 +10,7 @@ import com.motogear.dropshopback.shop.catalog.domain.Product;
 import com.motogear.dropshopback.shop.checkout.domain.Checkout;
 import com.motogear.dropshopback.shop.order.domain.Order;
 import com.motogear.dropshopback.shop.order.domain.OrderStatus;
+import com.motogear.dropshopback.shop.order.domain.OrderShippingAddress;
 import com.motogear.dropshopback.shop.order.domain.Tracking;
 import com.motogear.dropshopback.shop.order.service.TrackService;
 import com.motogear.dropshopback.shop.shaded.domain.CartShaded;
@@ -65,7 +66,10 @@ public class OrderPaidEmailListener {
         Long orderId = event.getOrderId();
         Order order = dataMailService.getOrder(orderId);
         User user = dataMailService.getUser(order.getUserId());
-        Checkout checkout = dataMailService.getCheckout(order);
+        OrderShippingAddress address = order.getShippingAddress();
+        if (address == null) {
+            address = OrderShippingAddress.from(dataMailService.getCheckout(order));
+        }
         Tracking tracking = null;
         try {
             tracking = trackService.getTrackingByOrderId(orderId);
@@ -73,7 +77,7 @@ public class OrderPaidEmailListener {
             // Si no existe tracking aún, se envía el correo sin datos detallados
         }
 
-        String body = formatEmailShippedService.buildShippedEmailBody(user, order, checkout, tracking);
+        String body = formatEmailShippedService.buildShippedEmailBody(user.getFullName(), user.getEmail(), order, address, tracking);
         String subject = "Tu pedido #" + orderId + " ha sido enviado";
 
         mailService.sendEmail(fromEmail, subject, body);

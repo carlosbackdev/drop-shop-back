@@ -2,6 +2,7 @@ package com.motogear.dropshopback.shop.lead.service;
 
 import com.motogear.dropshopback.common.messages.mail.MailService;
 import com.motogear.dropshopback.shop.lead.domain.Lead;
+import com.motogear.dropshopback.shop.lead.domain.LeadSource;
 import com.motogear.dropshopback.shop.lead.dto.LeadRequest;
 import com.motogear.dropshopback.shop.lead.repository.LeadRepository;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +38,10 @@ public class LeadService {
     @Transactional
     public Lead save(LeadRequest request) {
         String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        Optional<Lead> existing = leadRepository.findByEmailIgnoreCaseAndProductSlug(normalizedEmail, request.getProductSlug());
+        Optional<Lead> existing = request.getSource() == LeadSource.CONTACT
+                ? Optional.empty()
+                : leadRepository.findByEmailIgnoreCaseAndProductSlugAndSourceNot(
+                        normalizedEmail, request.getProductSlug(), LeadSource.CONTACT);
 
         boolean isNewLead = existing.isEmpty();
         Lead lead = existing.map(current -> applyUpdate(current, request, normalizedEmail))
@@ -101,6 +105,7 @@ public class LeadService {
         String sourceLabel = switch (lead.getSource()) {
             case EARLY_ACCESS -> "Acceso anticipado / lanzamiento";
             case COMPATIBILITY -> "Consulta de compatibilidad";
+            case CONTACT -> "Formulario de contacto";
         };
 
         return """

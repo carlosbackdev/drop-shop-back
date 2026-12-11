@@ -2,7 +2,17 @@ package com.motogear.dropshopback.config;
 
 import com.motogear.dropshopback.config.global.ConfigController;
 import com.motogear.dropshopback.config.global.ConfigService;
+import com.motogear.dropshopback.common.messages.service.ShipmentEmailService;
+import com.motogear.dropshopback.shop.checkout.repository.CheckoutRepository;
+import com.motogear.dropshopback.shop.lead.repository.LeadRepository;
+import com.motogear.dropshopback.shop.order.dto.OrderResponse;
+import com.motogear.dropshopback.shop.order.repository.OrderRepository;
+import com.motogear.dropshopback.shop.order.service.AdminOrderQuery;
 import com.motogear.dropshopback.shop.order.service.OrderService;
+import com.motogear.dropshopback.users.domain.User;
+import com.motogear.dropshopback.users.dtd.AdminUserSummary;
+import com.motogear.dropshopback.users.repository.UserRepository;
+import com.motogear.dropshopback.users.web.AdminUserController;
 import com.motogear.dropshopback.shop.order.domain.OrderStatus;
 import com.motogear.dropshopback.shop.order.web.OrderAdminController;
 import com.motogear.dropshopback.users.components.JwtTokenProvider;
@@ -18,6 +28,7 @@ import org.springframework.test.web.servlet.ResultMatcher;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,13 +39,14 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Comprueba que las rutas de administración exigen un usuario con rol ADMIN
  * y que falsificar la cabecera Origin ya no basta para entrar.
  */
-@WebMvcTest(controllers = {OrderAdminController.class, ConfigController.class})
+@WebMvcTest(controllers = {OrderAdminController.class, ConfigController.class, AdminUserController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "scraping.api.url=http://localhost:3001",
@@ -53,6 +65,18 @@ class AdminSecurityTest {
     @MockitoBean
     private OrderService orderService;
     @MockitoBean
+    private AdminOrderQuery orderQuery;
+    @MockitoBean
+    private ShipmentEmailService shipmentEmailService;
+    @MockitoBean
+    private UserRepository userRepository;
+    @MockitoBean
+    private CheckoutRepository checkoutRepository;
+    @MockitoBean
+    private OrderRepository orderRepository;
+    @MockitoBean
+    private LeadRepository leadRepository;
+    @MockitoBean
     private ConfigService configService;
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
@@ -68,7 +92,7 @@ class AdminSecurityTest {
     void anonimoConOriginDeAdminFalsificadoNoVePedidos() throws Exception {
         mvc.perform(get("/api/orders/admin/status/PAID").header("Origin", ADMIN_ORIGIN))
                 .andExpect(denied());
-        verify(orderService, never()).listAllOrdersByStatus(any());
+        verify(orderQuery, never()).byStatus(any());
     }
 
     @Test
@@ -77,17 +101,59 @@ class AdminSecurityTest {
                         .header("Origin", ADMIN_ORIGIN)
                         .with(user("cliente@example.com").roles("USER")))
                 .andExpect(status().isForbidden());
-        verify(orderService, never()).listAllOrdersByStatus(any());
+        verify(orderQuery, never()).byStatus(any());
     }
 
     @Test
     void adminVePedidos() throws Exception {
-        when(orderService.listAllOrdersByStatus(OrderStatus.PAID)).thenReturn(List.of());
+        User customer = User.builder().id(10L).fullName("Clienta MotoGear").email("cliente@example.com").build();
+        var order = OrderResponse.builder().id(15L).userId(customer.getId()).status(OrderStatus.PAID).build();
+        when(orderQuery.byStatus(OrderStatus.PAID)).thenReturn(
+                List.of(new AdminOrderQuery.OrderSummary(order, AdminUserSummary.from(customer))));
         mvc.perform(get("/api/orders/admin/status/PAID")
                         .header("Origin", ADMIN_ORIGIN)
                         .with(user("admin@motogear.es").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(15))
+                .andExpect(jsonPath("$[0].customer.email").value("cliente@example.com"));
+    }
+
+    @Test
+    void clienteNormalNoVeFichaDeClientes() throws Exception {
+        mvc.perform(get("/api/users/admin/42").header("Origin", ADMIN_ORIGIN)
+                        .with(user("cliente@example.com").roles("USER")))
+                .andExpect(status().isForbidden());
+        verify(userRepository, never()).findById(any());
+    }
+
+    @Test
+    void fichaDeClienteSoloDevuelveDatosDePerfil() throws Exception {
+        var customer = User.builder().id(42L).fullName("Clienta MotoGear").email("cliente@example.com")
+                .password("hash").firebaseUid("firebase-private-id").build();
+        when(userRepository.findById(42L)).thenReturn(Optional.of(customer));
+        mvc.perform(get("/api/users/admin/42").with(user("admin@motogear.es").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customer.email").value("cliente@example.com"))
+                .andExpect(jsonPath("$.customer.password").doesNotExist())
+                .andExpect(jsonPath("$.customer.firebaseUid").doesNotExist())
+                .andExpect(jsonPath("$.orders").isArray())
+                .andExpect(jsonPath("$.addresses").isArray())
+                .andExpect(jsonPath("$.inquiries").isArray());
+    }
+
+    @Test
+    void elAdminMarcaEnviadoConUrlYActivaLaNotificacion() throws Exception {
+        mvc.perform(patch("/api/orders/admin/15/status")
+                        .with(user("admin@motogear.es").roles("ADMIN"))
+                        .contentType("application/json")
+                        .content("""
+                                {"status":"SHIPPED","trackingUrl":"https://carrier.example/15"}
+                                """))
                 .andExpect(status().isOk());
-        verify(orderService).listAllOrdersByStatus(OrderStatus.PAID);
+
+        var calls = org.mockito.Mockito.inOrder(orderService, shipmentEmailService);
+        calls.verify(orderService).shipWithTracking(15L, "https://carrier.example/15", null);
+        calls.verify(shipmentEmailService).sendPending(15L);
     }
 
     @Test

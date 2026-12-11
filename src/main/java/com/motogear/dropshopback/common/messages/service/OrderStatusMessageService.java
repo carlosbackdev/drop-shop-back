@@ -41,6 +41,10 @@ public class OrderStatusMessageService {
 
     @Transactional
     public void handleOrderDelivering(Long orderId) {
+        Order order = orderService.getOrderForUpdate(orderId);
+        if (order.getStatus() == OrderStatus.SHIPPED || order.getStatus() == OrderStatus.DELIVERED) {
+            return;
+        }
         UpdateOrderStatusRequest updateRequest = new UpdateOrderStatusRequest();
         updateRequest.setStatus(OrderStatus.SHIPPED);
 

@@ -1,6 +1,8 @@
 package com.motogear.dropshopback.shop.order.service;
 
+import com.motogear.dropshopback.shop.checkout.repository.CheckoutRepository;
 import com.motogear.dropshopback.shop.order.domain.Order;
+import com.motogear.dropshopback.shop.order.domain.OrderShippingAddress;
 import com.motogear.dropshopback.shop.order.domain.OrderStatus;
 import com.motogear.dropshopback.shop.order.dto.CreateOrderRequest;
 import com.motogear.dropshopback.shop.order.dto.UpdateOrderStatusRequest;
@@ -12,6 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -19,6 +23,7 @@ import java.util.List;
 public class OrderService {
 
     private final OrderRepository orderRepository;
+    private final CheckoutRepository checkoutRepository;
     private final UserService userService;
 
     @Transactional(readOnly = true)
@@ -74,6 +79,8 @@ public class OrderService {
         Order order = Order.builder()
                 .userId(userId)
                 .checkoutId(request.getCheckoutId())
+                .shippingAddress(checkoutRepository.findByIdAndUserId(request.getCheckoutId(), userId)
+                        .map(OrderShippingAddress::from).orElse(null))
                 .cartShadedIds(request.getCartShadedItemIds())
                 .total(request.getTotal())
                 .notes(request.getNotes())
@@ -94,6 +101,8 @@ public class OrderService {
         Order order = Order.builder()
                 .userId(userId)
                 .checkoutId(request.getCheckoutId())
+                .shippingAddress(checkoutRepository.findByIdAndUserId(request.getCheckoutId(), userId)
+                        .map(OrderShippingAddress::from).orElse(null))
                 .cartShadedIds(request.getCartShadedItemIds())
                 .total(request.getTotal())
                 .notes(request.getNotes())
@@ -116,8 +125,7 @@ public class OrderService {
 
     @Transactional
     public Order updateOrderStatusBySystem(Long orderId, UpdateOrderStatusRequest request) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Orden no encontrada"));
+        Order order = getOrderForUpdate(orderId);
 
         order.setStatus(request.getStatus());
 
@@ -126,6 +134,52 @@ public class OrderService {
         }
 
         return orderRepository.save(order);
+    }
+
+    @Transactional
+    public Order shipWithTracking(Long orderId, String trackingUrl, String notes) {
+        String url = validateTrackingUrl(trackingUrl);
+        Order order = getOrderForUpdate(orderId);
+
+        if (order.getStatus() == OrderStatus.SHIPPED && url.equals(order.getTrackingUrl())) {
+            return order;
+        }
+        if (order.getStatus() != OrderStatus.PROCESSING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El pedido debe estar en preparación");
+        }
+
+        if (order.getShippingAddress() == null) {
+            order.setShippingAddress(checkoutRepository.findByIdAndUserId(order.getCheckoutId(), order.getUserId())
+                    .map(OrderShippingAddress::from)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                            "El pedido no tiene dirección de envío disponible")));
+        }
+
+        order.setTrackingUrl(url);
+        order.setShippedAt(LocalDateTime.now());
+        order.setStatus(OrderStatus.SHIPPED);
+        if (notes != null && !notes.isBlank()) {
+            order.setNotes(notes);
+        }
+        return orderRepository.save(order);
+    }
+
+    private String validateTrackingUrl(String value) {
+        if (value != null) {
+            try {
+                URI url = URI.create(value.strip());
+                if (("https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme()))
+                        && url.getHost() != null && url.getUserInfo() == null) {
+                    String asciiUrl = url.toASCIIString();
+                    if (asciiUrl.length() <= 2048) {
+                        return asciiUrl;
+                    }
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Devuelve el mismo error para todas las URL mal formadas.
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Introduce una URL de seguimiento HTTP o HTTPS válida");
     }
 
     @Transactional
@@ -160,7 +214,7 @@ public class OrderService {
     /** Borrado desde el panel de admin: cualquier pedido, pero solo si está cancelado o pendiente. */
     @Transactional
     public void deleteOrderByAdmin(Long orderId) {
-        Order order = getOrderForSystem(orderId);
+        Order order = getOrderForUpdate(orderId);
         if (order.getStatus() != OrderStatus.CANCELLED && order.getStatus() != OrderStatus.PENDING) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
