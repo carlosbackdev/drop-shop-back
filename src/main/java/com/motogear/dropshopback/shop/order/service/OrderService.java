@@ -5,6 +5,7 @@ import com.motogear.dropshopback.shop.order.domain.Order;
 import com.motogear.dropshopback.shop.order.domain.OrderShippingAddress;
 import com.motogear.dropshopback.shop.order.domain.OrderStatus;
 import com.motogear.dropshopback.shop.order.dto.CreateOrderRequest;
+import com.motogear.dropshopback.shop.order.dto.OrderResponse;
 import com.motogear.dropshopback.shop.order.dto.UpdateOrderStatusRequest;
 import com.motogear.dropshopback.shop.order.repository.OrderRepository;
 import com.motogear.dropshopback.users.service.UserService;
@@ -25,6 +26,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CheckoutRepository checkoutRepository;
     private final UserService userService;
+    private final OrderPricingService orderPricingService;
 
     @Transactional(readOnly = true)
     public List<Order> listMyOrders() {
@@ -68,48 +70,39 @@ public class OrderService {
 
     @Transactional
     public Order createOrder(CreateOrderRequest request) {
-        Long userId = userService.getCurrentUser().getId();
+        return createOrderBySystem(request, userService.getCurrentUser().getId());
+    }
 
+    @Transactional
+    public Order createOrderBySystem(CreateOrderRequest request, Long userId) {
         // Validar que los cartItemIds no estén vacíos
         if (request.getCartShadedItemIds() == null || request.getCartShadedItemIds().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La orden debe contener al menos un item del carrito");
         }
 
-        // Crear la orden
+        OrderPricingService.Quote quote = orderPricingService.quote(request.getCartShadedItemIds(), userId);
         Order order = Order.builder()
                 .userId(userId)
                 .checkoutId(request.getCheckoutId())
                 .shippingAddress(checkoutRepository.findByIdAndUserId(request.getCheckoutId(), userId)
                         .map(OrderShippingAddress::from).orElse(null))
                 .cartShadedIds(request.getCartShadedItemIds())
-                .total(request.getTotal())
+                .total(quote.total())
+                .shippingCost(quote.shipping())
                 .notes(request.getNotes())
                 .status(OrderStatus.PENDING)
                 .build();
 
         return orderRepository.save(order);
     }
-    @Transactional
-    public Order createOrderBySystem(CreateOrderRequest request, Long userId) {
 
-        // Validar que los cartItemIds no estén vacíos
-        if (request.getCartShadedItemIds() == null || request.getCartShadedItemIds().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La orden debe contener al menos un item del carrito");
+    @Transactional(readOnly = true)
+    public OrderResponse getOrderForCheckout(Long orderId) {
+        Order order = getOrder(orderId);
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El pedido ya no está pendiente de pago");
         }
-
-        // Crear la orden
-        Order order = Order.builder()
-                .userId(userId)
-                .checkoutId(request.getCheckoutId())
-                .shippingAddress(checkoutRepository.findByIdAndUserId(request.getCheckoutId(), userId)
-                        .map(OrderShippingAddress::from).orElse(null))
-                .cartShadedIds(request.getCartShadedItemIds())
-                .total(request.getTotal())
-                .notes(request.getNotes())
-                .status(OrderStatus.PENDING)
-                .build();
-
-        return orderRepository.save(order);
+        return OrderResponse.from(order);
     }
 
     @Transactional

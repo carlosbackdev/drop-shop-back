@@ -52,13 +52,12 @@ public class FormatterEmail {
 
         // Calcular subtotal y costos de envío
         BigDecimal subtotal = BigDecimal.ZERO;
-        BigDecimal totalShippingCost = BigDecimal.valueOf(1.99);
 
         for (Map.Entry<CartShaded, Product> entry : cartProductMap.entrySet()) {
             CartShaded cart = entry.getKey();
             Product product = entry.getValue();
 
-            BigDecimal unitPrice = product.getSellPrice() != null ? product.getSellPrice() : BigDecimal.ZERO;
+            BigDecimal unitPrice = product.getSellPrice() != null ? product.getSellPrice() : product.getBasePrice() != null ? product.getBasePrice() : BigDecimal.ZERO;
             BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(cart.getQuantity()));
             subtotal = subtotal.add(lineTotal);
         }
@@ -67,7 +66,12 @@ public class FormatterEmail {
         StringBuilder itemsTable = buildItemsTable(cartProductMap, currencyFormatter);
 
         // Obtener total final
-        BigDecimal total = order.getTotal() != null ? order.getTotal() : BigDecimal.ZERO;
+        BigDecimal total = order.getTotal() != null ? order.getTotal() : subtotal;
+        BigDecimal totalShippingCost = order.getShippingCost() != null
+                ? order.getShippingCost() : total.subtract(subtotal).max(BigDecimal.ZERO);
+        if (order.getShippingCost() != null) {
+            subtotal = total.subtract(totalShippingCost);
+        }
 
         // Formatear montos
         String subtotalStr = currencyFormatter.format(subtotal);
@@ -121,7 +125,7 @@ public class FormatterEmail {
             Product product = entry.getValue();
 
             int quantity = cart.getQuantity();
-            BigDecimal unitPrice = product.getSellPrice() != null ? product.getSellPrice() : BigDecimal.ZERO;
+            BigDecimal unitPrice = product.getSellPrice() != null ? product.getSellPrice() : product.getBasePrice() != null ? product.getBasePrice() : BigDecimal.ZERO;
             BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
 
             String productName = escapeHtml(safe(product.getName()));

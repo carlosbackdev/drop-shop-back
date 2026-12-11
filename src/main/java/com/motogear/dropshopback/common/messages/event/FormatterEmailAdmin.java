@@ -44,18 +44,20 @@ public class FormatterEmailAdmin {
         String customerEmail = safe(user.getEmail());
 
         BigDecimal subtotal = BigDecimal.ZERO;
-        BigDecimal shippingAccumulated = BigDecimal.ZERO;
 
         for (Map.Entry<CartShaded, Product> entry : cartProductMap.entrySet()) {
             CartShaded cart = entry.getKey();
             Product product = entry.getValue();
-            BigDecimal unit = product.getSellPrice() != null ? product.getSellPrice() : BigDecimal.ZERO;
+            BigDecimal unit = product.getSellPrice() != null ? product.getSellPrice() : product.getBasePrice() != null ? product.getBasePrice() : BigDecimal.ZERO;
             BigDecimal line = unit.multiply(BigDecimal.valueOf(cart.getQuantity()));
             subtotal = subtotal.add(line);
-            BigDecimal shipUnit = product.getShippingCost() != null ? product.getShippingCost() : BigDecimal.ZERO;
-            shippingAccumulated = shippingAccumulated.add(shipUnit.multiply(BigDecimal.valueOf(cart.getQuantity())));
         }
-        BigDecimal total = order.getTotal() != null ? order.getTotal() : subtotal.add(shippingAccumulated);
+        BigDecimal total = order.getTotal() != null ? order.getTotal() : subtotal;
+        BigDecimal shippingAccumulated = order.getShippingCost() != null
+                ? order.getShippingCost() : total.subtract(subtotal).max(BigDecimal.ZERO);
+        if (order.getShippingCost() != null) {
+            subtotal = total.subtract(shippingAccumulated);
+        }
 
         StringBuilder itemsTable = buildAdminItemsTable(cartProductMap, currencyFormatter);
         String shippingAddress = buildShippingAddress(checkout);
@@ -158,7 +160,7 @@ public class FormatterEmailAdmin {
                     <p><strong>Pedido:</strong> #{{orderId}}</p>
                     <p><strong>Fecha:</strong> {{orderDate}}</p>
                     <p><strong>Subtotal calculado:</strong> {{subtotal}}</p>
-                    <p><strong>Envío acumulado:</strong> {{shippingTotal}}</p>
+                    <p><strong>Gastos de envío:</strong> {{shippingTotal}}</p>
                     <p><strong>Total:</strong> {{total}}</p>
                   </div>
                   <h2>Listado de productos (incluye ID, External ID, Base Price, Días estimados)</h2>
@@ -166,7 +168,7 @@ public class FormatterEmailAdmin {
                   <div class="totals">
                     <table>
                       <tr><td class="label">Subtotal:</td><td class="value">{{subtotal}}</td></tr>
-                      <tr><td class="label">Envío acumulado:</td><td class="value">{{shippingTotal}}</td></tr>
+                      <tr><td class="label">Gastos de envío:</td><td class="value">{{shippingTotal}}</td></tr>
                       <tr class="grand"><td class="label">TOTAL:</td><td class="value">{{total}}</td></tr>
                     </table>
                   </div>
