@@ -45,8 +45,9 @@ public class ShipmentEmailService {
 
         String subject = "Tu pedido #" + orderId + " ha sido enviado";
         String body = formatter.buildShippedEmailBody(address.customerName(), address.customerEmail(), order, address, null);
+        String text = formatter.buildShippedEmailText(address.customerName(), order, address, null);
         try {
-            mailService.sendEmail(address.customerEmail(), subject, body);
+            mailService.sendEmail(address.customerEmail(), subject, text, body);
         } catch (RuntimeException e) {
             log.warn("No se pudo enviar el aviso de envío del pedido #{}", orderId, e);
             return;

@@ -78,10 +78,11 @@ public class OrderPaidEmailListener {
         }
 
         String body = formatEmailShippedService.buildShippedEmailBody(user.getFullName(), user.getEmail(), order, address, tracking);
+        String text = formatEmailShippedService.buildShippedEmailText(user.getFullName(), order, address, tracking);
         String subject = "Tu pedido #" + orderId + " ha sido enviado";
 
-        mailService.sendEmail(fromEmail, subject, body);
-        mailService.sendEmail(user.getEmail(), subject, body);
+        mailService.sendEmail(fromEmail, subject, text, body);
+        mailService.sendEmail(user.getEmail(), subject, text, body);
     }
 
 }

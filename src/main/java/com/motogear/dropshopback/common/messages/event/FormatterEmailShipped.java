@@ -45,10 +45,7 @@ public class FormatterEmailShipped {
         String customerName = escapeHtml(name);
         String customerEmail = escapeHtml(email);
 
-        String trackingNumber = tracking != null ? safe(tracking.getTrackingNumber()) : "";
-        String trackingLink = order.getTrackingUrl() == null
-                ? buildTrackingLink(trackingNumber)
-                : order.getTrackingUrl();
+        String trackingLink = buildTrackingLink(order, tracking);
 
         String shippingAddress = buildShippingAddress(address);
 
@@ -102,7 +99,29 @@ public class FormatterEmailShipped {
         }
     }
 
-    private String buildTrackingLink(String trackingNumber) {
+    public String buildShippedEmailText(String name, Order order, OrderShippingAddress address, Tracking tracking) {
+        return """
+                Hola %s,
+
+                Tu pedido #%s de %s ha sido enviado.
+
+                Seguimiento: %s
+
+                Dirección de entrega:
+                %s
+                %s %s
+                %s
+
+                Si necesitas ayuda, escribe a %s e indica tu número de pedido.
+                """.formatted(safe(name), order.getId(), storeName, buildTrackingLink(order, tracking),
+                safe(address.address()), safe(address.postalCode()), safe(address.city()), safe(address.country()), supportEmail);
+    }
+
+    private String buildTrackingLink(Order order, Tracking tracking) {
+        if (order.getTrackingUrl() != null) {
+            return order.getTrackingUrl();
+        }
+        String trackingNumber = tracking == null ? null : tracking.getTrackingNumber();
         if (trackingNumber == null || trackingNumber.isBlank()) return trackBaseUrl;
         // Añadimos como query param para que la página pueda autopoblarlo
         return trackBaseUrl + "?tracking=" + trackingNumber;
