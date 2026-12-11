@@ -48,6 +48,9 @@ public class Order {
     @Column(precision = 10, scale = 2)
     private BigDecimal total;
 
+    @Column(name = "shipping_cost", precision = 10, scale = 2)
+    private BigDecimal shippingCost;
+
     @Column(length = 500)
     private String notes;
 

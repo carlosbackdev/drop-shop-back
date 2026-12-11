@@ -44,8 +44,7 @@ public class StripePaymentController {
     )
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Map<String, String>> createCheckoutSession(@Valid @RequestBody OrderResponse orderResponse) {
-        System.out.println("Received order for checkout session: " + orderResponse);
-        String url = stripePaymentService.createCheckoutSession(orderResponse);
+        String url = stripePaymentService.createCheckoutSession(orderResponse.getId());
         return ResponseEntity.ok(Map.of("url", url));
     }
     @GetMapping("/success")

@@ -10,6 +10,7 @@ import com.motogear.dropshopback.shop.order.domain.OrderShippingAddress;
 import com.motogear.dropshopback.shop.order.domain.OrderStatus;
 import com.motogear.dropshopback.shop.order.repository.OrderRepository;
 import com.motogear.dropshopback.shop.order.service.OrderService;
+import com.motogear.dropshopback.shop.order.service.OrderPricingService;
 import com.motogear.dropshopback.users.service.UserService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +38,7 @@ class OrderShipmentTest {
     private final OrderRepository orders = mock(OrderRepository.class);
     private final CheckoutRepository checkouts = mock(CheckoutRepository.class);
     private final MailService mail = mock(MailService.class);
-    private final OrderService orderService = new OrderService(orders, checkouts, mock(UserService.class));
+    private final OrderService orderService = new OrderService(orders, checkouts, mock(UserService.class), mock(OrderPricingService.class));
     private final FormatterEmailShipped formatter = new FormatterEmailShipped();
     private final ShipmentEmailService emailService = new ShipmentEmailService(
             orderService, mail, formatter, mock(EntityManager.class));

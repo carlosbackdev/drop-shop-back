@@ -20,6 +20,7 @@ public class OrderResponse {
     List<Long> cartShadedIds;
     OrderStatus status;
     BigDecimal total;
+    BigDecimal shippingCost;
     String notes;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;
@@ -32,6 +33,7 @@ public class OrderResponse {
                 .cartShadedIds(List.copyOf(order.getCartShadedIds()))
                 .status(order.getStatus())
                 .total(order.getTotal())
+                .shippingCost(order.getShippingCost())
                 .notes(order.getNotes())
                 .createdAt(order.getCreatedAt())
                 .updatedAt(order.getUpdatedAt())
