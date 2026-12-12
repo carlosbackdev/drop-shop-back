@@ -2,6 +2,7 @@ package com.motogear.dropshopback.config;
 
 import java.util.List;
 
+import com.motogear.dropshopback.diagnostics.DtcCatalogController;
 import com.motogear.dropshopback.users.components.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +62,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/config/**").hasRole("ADMIN")
                         // El cliente no debe poder cambiar el estado de su pedido (p. ej. a PAID sin pagar)
                         .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasRole("ADMIN")
+
+                        .requestMatchers(HttpMethod.GET, DtcCatalogController.CATALOG).permitAll()
+                        .requestMatchers("/api/v1/dtc/**", "/api/dtc/**").denyAll()
 
                         // Endpoints públicos
                         .requestMatchers(
