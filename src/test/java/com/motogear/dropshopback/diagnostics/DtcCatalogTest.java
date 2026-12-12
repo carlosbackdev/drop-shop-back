@@ -33,12 +33,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(DtcCatalogController.class)
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
+        "dtc.catalog.key=dtc-test-key",
         "scraping.api.url=http://localhost:3001",
         "front.url=https://motogear.es",
         "front.url.www=https://www.motogear.es",
         "front.admin.security.url=https://admin.motogear.es"
 })
 class DtcCatalogTest {
+    private static final String KEY_HEADER = "X-MotoGear-Catalog-Key";
+    private static final String APP_KEY = "dtc-test-key";
     private static final String MODEL = "kawasaki-er6n";
     private static final String WRITE_REQUEST = """
             {
@@ -58,24 +61,40 @@ class DtcCatalogTest {
     @MockitoBean private UserDetailsService userDetailsService;
 
     @Test
-    void publicCatalogSupportsConditionalRequestsWithoutCredentials() throws Exception {
+    void catalogSupportsConditionalRequestsWithCorrectKey() throws Exception {
         var guide = new DtcGuide("P1103", "Sensor de posición del acelerador (TPS)",
                 "Cuerpo de mariposas", "confirmed", null, List.of(), List.of(), List.of(), List.of(),
                 new DtcGuide.Manual("", "", ""));
         when(repository.findAll()).thenReturn(List.of(new DtcCatalogRepository.Entry(MODEL, guide)));
 
-        String etag = mvc.perform(get(CATALOG))
+        String etag = mvc.perform(get(CATALOG).header(KEY_HEADER, APP_KEY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.schemaVersion").value(1))
                 .andExpect(jsonPath("$.entries[0].guide.code").value("P1103"))
                 .andExpect(jsonPath("$.entries[0].guide.checks").isArray())
+                .andExpect(header().string("Cache-Control", "no-store, private"))
                 .andExpect(header().exists("ETag"))
                 .andReturn().getResponse().getHeader("ETag");
-        mvc.perform(get(CATALOG).header("If-None-Match", etag)).andExpect(status().isNotModified());
+        mvc.perform(get(CATALOG).header(KEY_HEADER, APP_KEY).header("If-None-Match", etag))
+                .andExpect(status().isNotModified())
+                .andExpect(header().string("Cache-Control", "no-store, private"));
+        mvc.perform(get(CATALOG).header("If-None-Match", etag)).andExpect(status().isForbidden());
     }
 
     @Test
-    void onlyAdminCanWriteAndPublicEndpointNeverAcceptsWrites() throws Exception {
+    void rejectsMissingOrWrongKeyAndKeepsAdminSeparate() throws Exception {
+        mvc.perform(get(CATALOG)).andExpect(status().isForbidden());
+        mvc.perform(get(CATALOG).header(KEY_HEADER, "wrong-key")).andExpect(status().isForbidden());
+        mvc.perform(get(ADMIN).header(KEY_HEADER, APP_KEY)).andExpect(status().isForbidden());
+        verifyNoInteractions(repository);
+
+        when(repository.findAll()).thenReturn(List.of());
+        mvc.perform(get(ADMIN).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void onlyAdminCanWriteAndCatalogNeverAcceptsWrites() throws Exception {
         mvc.perform(post(ADMIN).header("Origin", "https://admin.motogear.es")
                         .contentType("application/json").content(WRITE_REQUEST))
                 .andExpect(status().isForbidden());

@@ -44,7 +44,7 @@ public class DtcCatalogController {
             throws JsonProcessingException, NoSuchAlgorithmException {
         byte[] body = json.writeValueAsBytes(new Catalog(1, repository.findAll()));
         String etag = "W/\"" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body)) + "\"";
-        response.setHeader("Cache-Control", CacheControl.noCache().cachePublic().getHeaderValue());
+        response.setHeader("Cache-Control", CacheControl.noStore().cachePrivate().getHeaderValue());
         if (request.checkNotModified(etag)) {
             return null;
         }

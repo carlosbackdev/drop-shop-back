@@ -1,5 +1,7 @@
 package com.motogear.dropshopback.config;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 
 import com.motogear.dropshopback.diagnostics.DtcCatalogController;
@@ -13,6 +15,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -48,7 +51,9 @@ public class SecurityConfig {
     private String frontWwwUrl;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http, @Value("${dtc.catalog.key:}") String catalogKey) throws Exception {
+        byte[] expectedCatalogKey = catalogKey.getBytes(StandardCharsets.UTF_8);
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
@@ -63,7 +68,12 @@ public class SecurityConfig {
                         // El cliente no debe poder cambiar el estado de su pedido (p. ej. a PAID sin pagar)
                         .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasRole("ADMIN")
 
-                        .requestMatchers(HttpMethod.GET, DtcCatalogController.CATALOG).permitAll()
+                        .requestMatchers(HttpMethod.GET, DtcCatalogController.CATALOG)
+                        .access((authentication, context) -> {
+                            String key = context.getRequest().getHeader("X-MotoGear-Catalog-Key");
+                            return new AuthorizationDecision(!catalogKey.isBlank() && key != null
+                                    && MessageDigest.isEqual(expectedCatalogKey, key.getBytes(StandardCharsets.UTF_8)));
+                        })
                         .requestMatchers("/api/v1/dtc/**", "/api/dtc/**").denyAll()
 
                         // Endpoints públicos
@@ -110,7 +120,7 @@ public class SecurityConfig {
                                             sameOrigin(frontUrl, origin) ||
                                             sameOrigin(frontWwwUrl, origin);
 
-                            return new org.springframework.security.authorization.AuthorizationDecision(allowed);
+                            return new AuthorizationDecision(allowed);
                         })
 
                         // Cualquier otra cosa autenticada
